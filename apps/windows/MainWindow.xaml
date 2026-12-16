@@ -1,0 +1,849 @@
+<Window
+    x:Class="Markdownify.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Markdownify">
+
+    <!-- WinUI 3 shell with one top row. The TitleBar carries the pane
+         toggle, the Open files button (right click or Shift+click offers
+         the folder picker), the selected document title/metadata, and the
+         detail actions. The SplitView pane carries the pane-local Search
+         box, the job list, and the Settings button at its bottom.
+         Settings opens a right side acrylic overlay over the detail view
+         instead of replacing it. Mica sits behind everything. -->
+    <!-- Whole-window drop target: files, folders, images, HTML and text
+         dropped anywhere (sidebar, titlebar, preview) are ingested. -->
+    <Grid x:Name="RootGrid" KeyDown="RootGrid_KeyDown"
+          AllowDrop="True" DragOver="EditorGrid_DragOver" Drop="EditorGrid_Drop">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Modifiers="Control" Key="V" Invoked="PasteAccelerator_Invoked" />
+            <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchAccelerator_Invoked" />
+            <KeyboardAccelerator Modifiers="Control" Key="O" Invoked="OpenAccelerator_Invoked" />
+        </Grid.KeyboardAccelerators>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="PaneStates">
+                <VisualState x:Name="PaneWide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1008" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="MainSplitView.DisplayMode" Value="Inline" />
+                        <Setter Target="MainSplitView.IsPaneOpen" Value="True" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="PaneMedium">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="641" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="MainSplitView.DisplayMode" Value="CompactInline" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="PaneNarrow">
+                    <VisualState.Setters>
+                        <Setter Target="MainSplitView.DisplayMode" Value="Overlay" />
+                        <Setter Target="MainSplitView.IsPaneOpen" Value="False" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <!-- No app title/subtitle/icon: the titlebar is chrome, not
+             advertising. Pane toggle and Open files on the left, the
+             selected document next to them, actions on the right. -->
+        <TitleBar x:Name="AppTitleBar" Grid.Row="0"
+                  Background="Transparent"
+                  IsPaneToggleButtonVisible="False">
+            <TitleBar.LeftHeader>
+                <!-- The TitleBar control owns drag regions in WinAppSDK
+                     2.x: its chrome is draggable and the buttons stay
+                     interactive without a per-container override. -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- [hamburger][spacer][Open files] in a sidebar-wide
+                         zone: the spacer matches the sidebar width, so
+                         the button's right edge lines up with the edge
+                         of the sidebar (and the search field under it).
+                         With the pane closed the zone collapses to its
+                         content and the pair sits together at the left.
+                         Right click the button for the folder picker. -->
+                    <Grid x:Name="AddZone" Width="260">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition x:Name="AddSpacerColumn" Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <!-- Spacer column: empty space belongs to the
+                             TitleBar's drag region (width set in code). -->
+                    <Button x:Name="PaneToggleButton" Grid.Column="0" Margin="8,0,0,0" VerticalAlignment="Center" Padding="8,4"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Show or hide the jobs pane"
+                                AutomationProperties.Name="Toggle jobs pane"
+                                Click="PaneToggleButton_Click">
+                            <Viewbox Width="16" Height="16"><SymbolIcon Symbol="GlobalNavigationButton" /></Viewbox>
+                        </Button>
+                        <Button x:Name="OpenButton" Grid.Column="2" Margin="0,0,12,0"
+                                VerticalAlignment="Center" Padding="10,4"
+                                Click="OpenButton_Click"
+                                ToolTipService.ToolTip="Open files (Ctrl+O) · right-click or Shift+click for a folder"
+                                AutomationProperties.Name="Open files">
+                            <Button.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Open files…" Click="OpenFilesMenu_Click"
+                                                    AutomationProperties.Name="Open files">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="OpenFile" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Open folder…" Click="OpenFolder_Click"
+                                                    AutomationProperties.Name="Open folder">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Folder" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.ContextFlyout>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Add" /></Viewbox>
+                                <TextBlock Text="Open files" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <!-- Selected document, right after the add button. -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                Spacing="6" Margin="4,0,12,0">
+                        <TextBlock x:Name="DocTitleText" FontSize="14" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                        <TextBlock x:Name="DocMetaText" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="240" />
+                    </StackPanel>
+                </StackPanel>
+            </TitleBar.LeftHeader>
+            <TitleBar.RightHeader>
+                <Grid Margin="0,0,12,0" VerticalAlignment="Center" ColumnSpacing="8"
+                      TitleBar.IsDragRegion="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressRing x:Name="BusyRing" Grid.Column="0" IsActive="False" Width="20" Height="20"
+                                  VerticalAlignment="Center" />
+                    <!-- Icon-only actions at 28x28: a CommandBar's
+                         minimum button chrome is far larger than a
+                         titlebar action needs. Order: Reflow, Copy,
+                         Save, Inspector. -->
+                    <StackPanel x:Name="PageActions" Grid.Column="1" Orientation="Horizontal"
+                                Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                        <ToggleButton x:Name="ReflowToggle" Width="28" Height="28" Padding="0" FontSize="16"
+                                      Background="Transparent" BorderThickness="0"
+                                      ToolTipService.ToolTip="Reflow Markdown (rejoin wrapped lines)"
+                                      AutomationProperties.Name="Reflow Markdown"
+                                      Checked="ReflowToggle_Toggled" Unchecked="ReflowToggle_Toggled">
+                            <Viewbox Width="16" Height="16"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8E4;" /></Viewbox>
+                        </ToggleButton>
+                        <Button x:Name="CopyButton" Width="28" Height="28" Padding="0" FontSize="16"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Copy Markdown"
+                                AutomationProperties.Name="Copy Markdown"
+                                Click="CopyButton_Click">
+                            <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Copy" /></Viewbox>
+                        </Button>
+                        <Button x:Name="SaveButton" Width="28" Height="28" Padding="0" FontSize="16"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Save Markdown (Ctrl+S)"
+                                AutomationProperties.Name="Save Markdown"
+                                Click="SaveButton_Click">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Modifiers="Control" Key="S" />
+                            </Button.KeyboardAccelerators>
+                            <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Save" /></Viewbox>
+                        </Button>
+                        <ToggleButton x:Name="InspectorToggle" Width="28" Height="28" Padding="0" FontSize="16"
+                                      Background="Transparent" BorderThickness="0"
+                                      ToolTipService.ToolTip="Show or hide the inspector"
+                                      AutomationProperties.Name="Toggle inspector"
+                                      Checked="InspectorToggle_Click" Unchecked="InspectorToggle_Click">
+                            <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Preview" /></Viewbox>
+                        </ToggleButton>
+                    </StackPanel>
+                </Grid>
+            </TitleBar.RightHeader>
+        </TitleBar>
+
+        <SplitView x:Name="MainSplitView" Grid.Row="1"
+                   DisplayMode="Inline" OpenPaneLength="260" CompactPaneLength="48"
+                   PaneBackground="Transparent"
+                   IsPaneOpen="True">
+            <SplitView.Pane>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- Sidebar header: no "Jobs" title, just the search
+                         field (add lives in the titlebar, aligned with
+                         this field's edge). -->
+                    <!-- Search reads as a filled field when idle (no
+                         border), with the standard accent underline
+                         only while focused. -->
+                    <TextBox x:Name="SearchBox" Grid.Row="0"
+                             PlaceholderText="Search files"
+                             AutomationProperties.Name="Search files"
+                             Margin="12,8,12,4" HorizontalAlignment="Stretch"
+                             Background="{ThemeResource ControlFillColorDefaultBrush}"
+                             BorderThickness="0" CornerRadius="6"
+                             TextChanged="SearchBox_TextChanged" />
+                <!-- Extended selection (no always-on checkboxes): plain
+                     click selects one, Ctrl-click toggles, Shift-click
+                     ranges. List-scoped commands live here, not in the
+                     per-file command bar. -->
+                <ListView x:Name="JobList" Grid.Row="1" SelectionChanged="JobList_SelectionChanged"
+                          SelectionMode="Extended" BorderThickness="0" Background="Transparent"
+                          KeyDown="JobList_KeyDown" DoubleTapped="JobList_DoubleTapped"
+                          Margin="8,0,8,8">
+                    <!-- Self-contained container: the accent pill and the
+                         selected background are driven by our own VisualStates
+                         (the default presenter never showed an accent pill). -->
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="CornerRadius" Value="8" />
+                            <Setter Property="Margin" Value="4,2" />
+                            <Setter Property="MinHeight" Value="32" />
+                            <!-- Center the row content: a row without a
+                                 subtitle must not leave the name at the top. -->
+                            <Setter Property="VerticalContentAlignment" Value="Center" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="UseSystemFocusVisuals" Value="False" />
+                            <!-- Own template: the stock one ignores the item's
+                                 CornerRadius (it reads a theme resource) and its
+                                 presenter draws the indicator at a padding offset.
+                                 Here the pill is column 0 at the very edge, its 3px
+                                 always reserved, toggled by opacity only. -->
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListViewItem">
+                                        <Grid x:Name="Root" CornerRadius="{TemplateBinding CornerRadius}"
+                                              Background="Transparent">
+                                            <VisualStateManager.VisualStateGroups>
+                                                <VisualStateGroup x:Name="FocusStates">
+                                                    <VisualState x:Name="Unfocused" />
+                                                    <VisualState x:Name="PointerFocused" />
+                                                    <VisualState x:Name="Focused">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="FocusBorder.Visibility" Value="Visible" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                </VisualStateGroup>
+                                                <VisualStateGroup x:Name="CommonStates">
+                                                    <VisualState x:Name="Normal" />
+                                                    <VisualState x:Name="PointerOver">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="Pressed">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundPressed}" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="Selected">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
+                                                            <Setter Target="Pill.Opacity" Value="1" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="PointerOverSelected">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}" />
+                                                            <Setter Target="Pill.Opacity" Value="1" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="PressedSelected">
+                                                        <VisualState.Setters>
+                                                            <Setter Target="Root.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}" />
+                                                            <Setter Target="Pill.Opacity" Value="1" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="Disabled" />
+                                                </VisualStateGroup>
+                                            </VisualStateManager.VisualStateGroups>
+                                            <Border x:Name="FocusBorder" Margin="1" CornerRadius="7"
+                                                    BorderThickness="2" Visibility="Collapsed"
+                                                    IsHitTestVisible="False"
+                                                    BorderBrush="{ThemeResource FocusStrokeColorOuterBrush}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="3" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="Pill" Grid.Column="0"
+                                                        Width="3" Height="16" CornerRadius="1.5"
+                                                        Margin="-1.5,0,0,0"
+                                                        VerticalAlignment="Center" Opacity="0"
+                                                        Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                                                <ContentPresenter Grid.Column="1"
+                                                                  Padding="3,0,5,0"
+                                                                  Content="{TemplateBinding Content}"
+                                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                  HorizontalAlignment="Stretch"
+                                                                  HorizontalContentAlignment="Stretch"
+                                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                                  VerticalContentAlignment="Center" />
+                                            </Grid>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <!-- The accent pill is drawn in the row template;
+                         hide the presenter's own indicator so it can't
+                         show up as a grey line. -->
+                    <ListView.Resources>
+                        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="Transparent" />
+                    </ListView.Resources>
+                    <ListView.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Select all" Click="SelectAll_Click">
+                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="SelectAll" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Remove selected" Click="RemoveButton_Click">
+                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </ListView.ContextFlyout>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <!-- Root is a Grid, not a StackPanel: a vertical
+                                 StackPanel stretches to the row height and
+                                 stacks its child at the top, which defeated
+                                 the ListViewItem's VerticalContentAlignment
+                                 centering. Center the root and the inner
+                                 content grid explicitly. -->
+                            <Grid Padding="4,2" VerticalAlignment="Center">
+                                <Grid.ContextFlyout>
+                                    <MenuFlyout Opening="JobContextMenu_Opening">
+                                        <MenuFlyoutItem Tag="copy" Text="Copy Markdown" Click="JobContextCopy_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="Copy" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Reveal in Explorer" Click="JobContextReveal_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="Find" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Tag="save" Text="Save Markdown…" Click="JobContextSave_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Tag="reflow" Text="Reflow" Click="JobContextReflow_Click">
+                                            <MenuFlyoutItem.Icon><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8E4;" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Tag="pause" Text="Pause" Click="JobContextPause_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="Pause" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Select all" Click="SelectAll_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="SelectAll" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Tag="remove" Text="Remove" Click="JobContextRemove_Click">
+                                            <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Grid.ContextFlyout>
+                                <Grid Margin="{Binding RowIndent}" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <!-- Chevron and icon share one cell: a
+                                         collapsed chevron must not leave a
+                                         ColumnSpacing gap behind. -->
+                                    <StackPanel Grid.RowSpan="2" Grid.Column="0" Orientation="Horizontal"
+                                                Spacing="4" VerticalAlignment="Center">
+                                        <FontIcon Glyph="{Binding ChevronGlyph}"
+                                                  FontSize="10" VerticalAlignment="Center"
+                                                  Visibility="{Binding ChevronVisibility}"
+                                                  FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                  Tapped="FolderChevron_Tapped" />
+                                        <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                            <FontIcon Glyph="{Binding IconGlyph}"
+                                                      FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                        </Viewbox>
+                                    </StackPanel>
+                                    <!-- Center both lines: the icon is centered, and a
+                                         row without a subtitle must not leave the name
+                                         at the top. The subtitle also binds Height
+                                         (0 when empty, Auto otherwise), so row 1 is
+                                         provably zero-height when there is no status
+                                         even if Visibility does not take effect. -->
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Text="{Binding DisplayName}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Text="{Binding StatusLine}" FontSize="12"
+                                               Height="{Binding StatusLineHeight}"
+                                               Visibility="{Binding StatusLineVisibility}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                    <!-- Trailing badge: percent while running,
+                                         "N files" for an idle folder, size for
+                                         an idle file. Never a terminal summary. -->
+                                    <TextBlock Grid.RowSpan="2" Grid.Column="2" Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Text="{Binding TrailingText}"
+                                               Visibility="{Binding TrailingVisibility}"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                    <!-- Settings lives at the bottom of the list, not in
+                         the titlebar: the top bar is for content actions
+                         only. -->
+                    <Button Grid.Row="2" HorizontalAlignment="Right"
+                            Width="28" Height="28" Padding="0" Margin="12,4,12,8"
+                            Background="Transparent" BorderThickness="0"
+                            AutomationProperties.Name="Settings"
+                            ToolTipService.ToolTip="Settings"
+                            Click="SettingsButton_Click">
+                        <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Setting" /></Viewbox>
+                    </Button>
+                </Grid>
+            </SplitView.Pane>
+            <SplitView.Content>
+
+            <Grid>
+                <Grid>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="InspectorStates">
+                            <VisualState x:Name="InspectorWide">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="1100" />
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="InspectorPane.Visibility" Value="Visible" />
+                                    <Setter Target="InspectorToggle.IsChecked" Value="True" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Main content plane: in-app acrylic over Mica
+                             (the "fancy acrylic" look), rounded, no
+                             border box. -->
+                        <!-- Main card: only the top-left corner is
+                             rounded; right and bottom sit flush with
+                             the window edges. Top-right rounds too
+                             while the inspector occupies that side. -->
+                        <Border x:Name="MainCard" Grid.Column="0" CornerRadius="12,0,0,0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                                BorderThickness="0">
+                        <!-- The selected filename/metadata lives in the
+                             titlebar, so the preview starts at the top of
+                             the plane. -->
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <!-- Status banner: its own Auto row at the top of
+                                     the card content, so it pushes the file
+                                     list/view down instead of floating over it. -->
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <InfoBar x:Name="StatusBar" Grid.Row="0" VerticalAlignment="Top"
+                                     IsOpen="False" IsClosable="False"
+                                     Margin="0,0,0,8" CornerRadius="12,0,0,0" />
+                            <Grid Grid.Row="1">
+                                <ScrollViewer x:Name="PreviewRichScroll" Visibility="Collapsed"
+                                              Padding="12,8,12,12">
+                                    <RichTextBlock>
+                                        <Paragraph x:Name="PreviewParagraph" />
+                                    </RichTextBlock>
+                                </ScrollViewer>
+
+                                <TextBox x:Name="PreviewPlain" AcceptsReturn="True" TextWrapping="Wrap"
+                                         IsReadOnly="True" FontFamily="Consolas, Cascadia Mono, monospace"
+                                         Padding="12,8,12,12" Visibility="Collapsed" />
+
+                                <StackPanel x:Name="EmptyState" HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" Spacing="12">
+                                    <SymbolIcon Symbol="Document" Width="48" Height="48" HorizontalAlignment="Center" />
+                                    <!-- No jobs at all: the list empty state lives here
+                                         so the desktop layout has one empty state, not two. -->
+                                    <StackPanel x:Name="EmptyStateNoFiles" Spacing="12">
+                                        <TextBlock Text="No files yet" Style="{ThemeResource TitleTextBlockStyle}"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Text="Open files or a folder to convert them to Markdown."
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+                                        <Button Content="Open Files…" Click="OpenButton_Click"
+                                                Style="{ThemeResource AccentButtonStyle}"
+                                                HorizontalAlignment="Center"
+                                                AutomationProperties.Name="Open Files" />
+                                    </StackPanel>
+                                    <!-- Jobs exist but nothing is selected. -->
+                                    <StackPanel x:Name="EmptyStateNoSelection" Spacing="12" Visibility="Collapsed">
+                                        <TextBlock Text="No file selected" Style="{ThemeResource TitleTextBlockStyle}"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Text="Open a file to convert it to Markdown."
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Many-file selection: more than eight
+                                     documents would lay out every preview up
+                                     front, so show the count sentence and a
+                                     lazy per-file list instead. Copy/Save
+                                     still act on the whole selection. -->
+                                <Grid x:Name="PreviewSummary" Visibility="Collapsed"
+                                      Padding="12,8,12,12">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="PreviewSummaryText" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Margin="0,0,0,8" />
+                                    <ListView x:Name="PreviewSummaryList" Grid.Row="1"
+                                              SelectionMode="None" IsItemClickEnabled="False"
+                                              BorderThickness="0" Background="Transparent">
+                                        <ListView.ItemContainerStyle>
+                                            <Style TargetType="ListViewItem">
+                                                <Setter Property="MinHeight" Value="0" />
+                                                <Setter Property="Padding" Value="0" />
+                                                <Setter Property="Margin" Value="0" />
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                                                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                                                <!-- Informational rows: no selection
+                                                     or hover chrome. -->
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListViewItem">
+                                                            <ContentPresenter
+                                                                Content="{TemplateBinding Content}"
+                                                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                VerticalContentAlignment="Center" />
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnSpacing="8" Padding="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <FontIcon Grid.Column="0" Glyph="{Binding IconGlyph}"
+                                                              FontSize="14" VerticalAlignment="Center"
+                                                              FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding StatusLine}"
+                                                               FontSize="12" MaxWidth="180"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"
+                                                               Visibility="{Binding StatusLineVisibility}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding CharacterCountText}"
+                                                               FontSize="12" VerticalAlignment="Center"
+                                                               FontFamily="Consolas, Cascadia Mono, monospace"
+                                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </Grid>
+
+                                <Border x:Name="ProgressPill" HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom" Margin="0,0,0,16"
+                                        CornerRadius="16" Padding="16,10" Visibility="Collapsed"
+                                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                        <ProgressBar x:Name="PillProgress" Width="140" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="PillStatus" VerticalAlignment="Center" />
+                                        <Button x:Name="PillPauseButton" Content="Pause"
+                                                Click="PauseResume_Click"
+                                                AutomationProperties.Name="Pause or resume conversion" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                        </Border>
+
+                        <Border x:Name="InspectorPane" Grid.Column="1" Width="300"
+                                Visibility="Collapsed" Margin="12,0,0,0"
+                                Background="Transparent"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1,0,0,0">
+                            <ScrollViewer Padding="12,0,12,12"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          HorizontalScrollMode="Disabled">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="InspTitle" Margin="0,4,0,0" Style="{ThemeResource SubtitleTextBlockStyle}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock x:Name="InspKindSize"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Image x:Name="InspImage" Height="180" Stretch="UniformToFill"
+                                           Margin="0,6,0,4" Visibility="Collapsed" />
+                                    <MediaPlayerElement x:Name="InspMedia" Height="160" Margin="0,6,0,4"
+                                                        AreTransportControlsEnabled="True"
+                                                        Visibility="Collapsed" />
+                                    <TextBlock x:Name="InspSummary" Visibility="Collapsed" TextWrapping="Wrap" />
+                                    <StackPanel x:Name="InspSingle" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Kind" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspKind" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Format" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspFormat" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="InspEngineRow" Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Engine" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspEngine" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Characters" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspChars" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Words" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspWords" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Size" Width="90" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="InspSize" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock Text="Activity" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="InspLog" FontFamily="Consolas, Cascadia Mono, monospace"
+                                               FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- Scrim behind the settings panel: dims the content
+                     plane while settings is open. -->
+                <Grid x:Name="SettingsScrim" Visibility="Collapsed"
+                      Background="{ThemeResource SmokeFillColorDefaultBrush}"
+                      Tapped="SettingsScrim_Tapped"
+                      AutomationProperties.Name="Close settings" />
+
+                <!-- Right-side panel: rounded on the LEFT edge only, square
+                     where it meets the window edge. Slides in/out via the
+                     TranslateTransform (see AnimateSettingsPanel). -->
+                <Border x:Name="SettingsPanel" Width="400" HorizontalAlignment="Right"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1,0,0,0"
+                        CornerRadius="12,0,0,12">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="SettingsPanelTransform" X="420" />
+                    </Border.RenderTransform>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="16,12,16,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Settings" Style="{ThemeResource TitleTextBlockStyle}" />
+                                    <TextBlock Text="Applies to newly opened files." FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Width="28" Height="28" Padding="0" VerticalAlignment="Center"
+                                        Background="Transparent" BorderThickness="0"
+                                        Click="SettingsClose_Click"
+                                        AutomationProperties.Name="Close settings">
+                                    <Viewbox Width="16" Height="16"><SymbolIcon Symbol="Cancel" /></Viewbox>
+                                </Button>
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1">
+                                <StackPanel Margin="16,4,16,16" Spacing="8" HorizontalAlignment="Stretch">
+
+                        <Expander IsExpanded="True" HorizontalAlignment="Stretch">
+                            <Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Text="Engines" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="EnginesSummary"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                                </StackPanel>
+                            </Expander.Header>
+                            <Expander.Content>
+                                <StackPanel Spacing="8" Padding="0">
+                                    <!-- One engine per row on Windows: keep the
+                                         normal selector with that single honest option. -->
+                                    <TextBlock Text="Image OCR" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="OcrRadio" MaxColumns="1" SelectedIndex="0"
+                                                  AutomationProperties.Name="Image OCR">
+                                        <RadioButton Content="Windows.Media.Ocr (system)" Tag="windows" />
+                                    </RadioButtons>
+                                    <TextBlock Text="Speech" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="SpeechRadio" MaxColumns="1" SelectedIndex="0"
+                                                  AutomationProperties.Name="Speech">
+                                        <RadioButton Content="SAPI (system)" Tag="sapi" />
+                                    </RadioButtons>
+                                    <TextBlock Text="Documents &amp; contacts" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="RichTextRadio" MaxColumns="1" SelectedIndex="0"
+                                                  AutomationProperties.Name="Documents and contacts">
+                                        <RadioButton Content="Rust parser" Tag="rust" />
+                                    </RadioButtons>
+                                    <TextBlock Text="PDF engine" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="PdfRadio" MaxColumns="2"
+                                                  SelectionChanged="PdfRadio_SelectionChanged"
+                                                  AutomationProperties.Name="PDF engine">
+                                        <RadioButton Content="OCR scanned pages" Tag="pdfkit" />
+                                        <RadioButton Content="Text only" Tag="text" />
+                                    </RadioButtons>
+                                    <TextBlock Text="Video" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="VideoRadio" MaxColumns="2"
+                                                  SelectionChanged="VideoRadio_SelectionChanged"
+                                                  AutomationProperties.Name="Video engine">
+                                        <RadioButton Content="Captions first" Tag="captions" />
+                                        <RadioButton Content="Always transcribe" Tag="transcribe" />
+                                    </RadioButtons>
+                                    <TextBlock Text="File type detection" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="DetectRadio" MaxColumns="2"
+                                                  SelectionChanged="DetectRadio_SelectionChanged"
+                                                  AutomationProperties.Name="File type detection">
+                                        <RadioButton Content="Automatic" Tag="auto" />
+                                        <RadioButton Content="Extension only" Tag="extension" />
+                                    </RadioButtons>
+                                    <TextBlock Text="Unknown files" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <RadioButtons x:Name="UnknownRadio" MaxColumns="1" SelectedIndex="0"
+                                                  AutomationProperties.Name="Unknown files">
+                                        <RadioButton Content="Header preview" Tag="preview" />
+                                    </RadioButtons>
+                                </StackPanel>
+                            </Expander.Content>
+                        </Expander>
+
+                        <Expander HorizontalAlignment="Stretch">
+                            <Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Text="Reflow" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="ReflowSummary"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                                </StackPanel>
+                            </Expander.Header>
+                            <Expander.Content>
+                                <StackPanel Spacing="8" Padding="0">
+                                    <ToggleSwitch x:Name="ReflowDefaultToggle" Header="Reflow new files by default"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <TextBlock Text="Reflow mode: heuristic."
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander.Content>
+                        </Expander>
+
+                        <Expander HorizontalAlignment="Stretch">
+                            <Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Text="Extraction" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="ExtractionSummary"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                                </StackPanel>
+                            </Expander.Header>
+                            <Expander.Content>
+                                <StackPanel Spacing="8" Padding="0">
+                                    <ToggleSwitch x:Name="EnrichPdfToggle" Header="OCR images embedded in PDFs"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="EnrichOfficeToggle" Header="OCR attachments in Office documents"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="EnrichPdfMetaToggle" Header="Include PDF document metadata"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="EnrichMediaToggle" Header="Include media metadata"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                </StackPanel>
+                            </Expander.Content>
+                        </Expander>
+
+                        <Expander HorizontalAlignment="Stretch">
+                            <Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Text="Formats" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="FormatsSummary"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                                </StackPanel>
+                            </Expander.Header>
+                            <Expander.Content>
+                                <StackPanel Spacing="8" Padding="0">
+                                    <ToggleSwitch x:Name="CatDocumentToggle" Header="Documents (PDF, DOCX, EPUB…)"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="CatImageToggle" Header="Images (OCR)"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="CatAudioToggle" Header="Audio &amp; video (transcription)"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="CatArchiveToggle" Header="Archives (ZIP/TAR…)"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="CatTextToggle" Header="Text &amp; code"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                    <ToggleSwitch x:Name="CatDataToggle" Header="Data (JSON, CSV, SQLite…)"
+                                                  Toggled="SettingsToggle_Toggled" />
+                                </StackPanel>
+                            </Expander.Content>
+                        </Expander>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <TextBlock x:Name="AboutVersionText" FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <!-- One line: version · by RiskyMH. The name is the
+                                 link; the URL is not repeated. -->
+                            <TextBlock Text="·" FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="by" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <HyperlinkButton Content="RiskyMH" NavigateUri="https://riskymh.dev"
+                                                 FontSize="12" Padding="0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                </Border>
+            </Grid>
+            </SplitView.Content>
+        </SplitView>
+
+    </Grid>
+</Window>

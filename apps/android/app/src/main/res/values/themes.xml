@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Launch window background only. Compose (dynamic color scheme) paints the
+  real surface on the first frame and enableEdgeToEdge() makes the system
+  bars transparent, so this color is visible only during launch / before
+  the first draw. It must never be the platform default black, which leaks
+  around the panes. Baseline M3 surfaces are used because the dynamic
+  scheme is not known at XML level.
+-->
+<resources>
+    <color name="md_window_background">#F6F3FA</color>
+    <style name="Theme.Markdownify" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/md_window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- No system contrast scrim on the bars (API 29+; minSdk 35).
+             Runtime bar colors are set scheme-keyed in MainActivity:
+             Samsung paints navigationBarColor black over transparency,
+             so the shipped mechanism is opaque scheme-surface bars with
+             enforcement off. See MainActivity. -->
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>

@@ -1,0 +1,4 @@
+module MarkdownifyCore {
+    header "markdownify.h"
+    export *
+}

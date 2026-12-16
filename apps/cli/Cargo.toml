@@ -1,0 +1,12 @@
+[package]
+name = "markdownify-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "markdownify"
+path = "src/main.rs"
+
+[dependencies]
+markdownify-core = { path = "../../core" }
+serde_json = "1"

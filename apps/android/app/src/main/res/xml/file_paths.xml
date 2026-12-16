@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Only the imported/cached copies are shared, never the whole cache. -->
+    <cache-path name="md-in" path="md-in/" />
+</paths>

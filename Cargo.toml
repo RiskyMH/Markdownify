@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["core", "apps/cli", "apps/linux"]
+# The GTK/libadwaita Linux app needs system GTK4 libs; keep the root build
+# (core + CLI) working everywhere by default.
+default-members = ["core", "apps/cli"]
+
+[workspace.package]
+# Cargo requires a literal package version (it cannot read VERSION at
+# build time). This is the crates.io/fallback value; the version users
+# see comes from VERSION via build.rs. Keep this in sync with VERSION.
+version = "0.1.0"
+edition = "2021"

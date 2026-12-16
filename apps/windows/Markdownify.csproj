@@ -1,0 +1,95 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Latest-only: .NET 10 + Windows 11 SDK (26100 / 24H2), WASDK 2.7.2 -->
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.26100.0</TargetPlatformMinVersion>
+    <RootNamespace>Markdownify</RootNamespace>
+    <!-- Version defaults for Visual Studio builds. scripts/build-windows.ps1
+         passes the composed VERSION+SHA through -p:Version,
+         -p:FileVersion and -p:InformationalVersion instead. Cargo requires
+         a literal package version, but this project reads VERSION directly. -->
+    <VersionFile>$(MSBuildThisFileDirectory)..\..\VERSION</VersionFile>
+    <Version Condition="'$(Version)' == '' and Exists('$(VersionFile)')">$([System.IO.File]::ReadAllText('$(VersionFile)').Trim())</Version>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <FileVersion Condition="'$(FileVersion)' == ''">$(Version).0</FileVersion>
+    <InformationalVersion Condition="'$(InformationalVersion)' == ''">$(Version)</InformationalVersion>
+    <!-- The .NET SDK otherwise appends "+<full commit>" to the informational
+         version; our version already carries the 7-char short SHA. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyTitle>Markdownify</AssemblyTitle>
+    <Product>Markdownify</Product>
+    <Description>Convert documents, images and audio into Markdown</Description>
+    <Company>RiskyMH</Company>
+    <Authors>RiskyMH</Authors>
+    <Copyright>© 2026 RiskyMH</Copyright>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Transparent-background .ico (gradient glyph, no backing
+         square). -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- The app code is architecture-neutral: only the staged native
+         markdownify_core.dll differs per RID (build-windows.ps1 fills
+         runtimes/<rid>/native/). Keeping both RIDs advertised without a
+         per-RID DLL silently loads the wrong architecture ("Could not
+         start the conversion"). -->
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Unpackaged app (no Package.appxmanifest / MSIX identity):
+         without this the WindowsAppSDK bootstrapper tries MSIX
+         package initialization at launch and fails with a missing
+         package version/identity error. None = dynamic framework
+         package loading, required for the single-file publish. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Unpackaged + self-contained: the bootstrapper must load the
+         WindowsAppSDK framework DLLs from the app/bundle directory,
+         not look up registered MSIX framework packages (which do
+         not exist for an unpackaged app — launch fails with a
+         missing package version error otherwise). -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- English only: exclude satellite assemblies for other cultures
+         from publish output (app UI strings are English-only). -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Release payload: compress the single-file bundle and drop PDBs.
+         Trimming is deliberately NOT enabled: WinUI/XAML resolves types
+         by reflection, so PublishTrimmed breaks it (Microsoft's own
+         guidance for WinUI 3 apps). -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Modular packages instead of the Microsoft.WindowsAppSDK meta
+         package: the meta package pulls in AI/ML/WebView2/Widgets/
+         Search features we never use (~70MB of ONNX/DirectML/etc).
+         WinUI + Base + Foundation are what this app actually uses. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+  </ItemGroup>
+
+  <!-- markdownify_core.dll is built by scripts/build-windows.ps1
+       (cargo build -p markdownify-core, release config, per-arch
+       MSVC target) and staged under runtimes/<rid>/native/. Exactly the
+       DLL matching the build platform is copied next to the executable;
+       the app itself is the same managed code for every RID. -->
+  <ItemGroup>
+    <None Update="runtimes\win-x64\native\markdownify_core.dll"
+          Condition="'$(Platform)' != 'ARM64' And '$(RuntimeIdentifier)' != 'win-arm64'">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>markdownify_core.dll</Link>
+    </None>
+    <None Update="runtimes\win-arm64\native\markdownify_core.dll"
+          Condition="'$(Platform)' == 'ARM64' Or '$(RuntimeIdentifier)' == 'win-arm64'">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>markdownify_core.dll</Link>
+    </None>
+  </ItemGroup>
+
+</Project>

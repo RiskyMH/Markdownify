@@ -1,0 +1,16 @@
+config_version = '3.1.0'
+
+[apps.Markdownify]
+identifier = 'com.riskymh.Markdownify'
+product = 'Markdownify'
+# swift-bundler has no env/template substitution. Placeholder only:
+# scripts/build-apple.sh generates a config with the version from VERSION.
+version = '0.0.0'
+icon = 'Resources/AppIcon.png'
+
+[apps.Markdownify.plist]
+NSSpeechRecognitionUsageDescription = "Markdownify uses speech recognition to transcribe audio into Markdown."
+NSMicrophoneUsageDescription = "Markdownify needs microphone access for audio transcription."
+UIFileSharingEnabled = true
+UISupportsDocumentBrowser = true
+LSSupportsOpeningDocumentsInPlace = true

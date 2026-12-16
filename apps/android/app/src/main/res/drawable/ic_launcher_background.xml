@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand gradient: top #7A8AFF -> bottom #2958B8. Shape gradients run
+     edge-to-edge, matching the layered app icon's visual effect. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#7A8AFF"
+        android:endColor="#2958B8"
+        android:angle="270"
+        android:type="linear" />
+</shape>

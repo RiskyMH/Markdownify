@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Markdownify
+Comment=Convert files and folders to Markdown
+Exec=markdownify-linux %F
+Icon=com.riskymh.Markdownify
+Categories=Office;Utility;
+Terminal=false
+StartupWMClass=com.riskymh.Markdownify

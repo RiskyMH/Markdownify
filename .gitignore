@@ -1,0 +1,38 @@
+# Build output
+/target/
+*/target/
+target-*/
+/build/
+**/.build/
+.build-*/
+.swiftpm/
+
+# Apple
+# Prebuilt core XCFramework: a build artifact (like jniLibs and the Windows
+# DLL). Run scripts/build-apple.sh before building the Apple app. Track it in
+# Git LFS instead only if fresh clones must build without a Rust toolchain.
+apps/apple/Frameworks/MarkdownifyCore.xcframework/
+apps/apple/Sources/CMarkdownify/lib/
+
+# Android
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/local.properties
+*.hprof
+apps/android/app/build/
+apps/android/app/src/main/jniLibs/
+
+# Windows
+apps/windows/bin/
+apps/windows/obj/
+apps/windows/**/markdownify_core.dll
+apps/windows/*.exe
+apps/windows/*.cache
+apps/windows/*.deps.json
+apps/windows/PublishOutputs*.txt
+
+# Misc
+.DS_Store
+*.ggml*.bin
+ggml-*.bin
+*-linux-arm64

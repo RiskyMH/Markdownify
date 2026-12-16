@@ -1,0 +1,18 @@
+[package]
+name = "markdownify-linux"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "markdownify-linux"
+path = "src/main.rs"
+
+[dependencies]
+markdownify-core = { path = "../../core" }
+gtk = { version = "0.11", package = "gtk4", features = ["v4_14"] }
+libadwaita = { version = "0.9", package = "libadwaita", features = ["v1_7"] }
+# Event-driven job updates: the core dispatcher's sink sends snapshots
+# over these channels; the receiver loop runs via glib spawn_local on the
+# main thread.
+futures-channel = "0.3"
+futures-util = "0.3"
