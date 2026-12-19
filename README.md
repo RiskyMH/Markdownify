@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://github.com/riskymh/markdownify/releases" target="_blank">
+  <a href="https://github.com/RiskyMH/Markdownify/releases" target="_blank">
     <img src="images/logo.png" alt="Markdownify Logo" width="84">
   </a>
   <br>

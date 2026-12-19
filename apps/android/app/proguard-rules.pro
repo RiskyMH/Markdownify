@@ -24,3 +24,26 @@
 # native threads: HostFree-, Ocr-, Segment-, Transcriber-, PdfRender-,
 # MediaMetadata- and EventCallback.
 -keep interface com.riskymh.markdownify.*Callback { *; }
+
+# ML Kit (OCR / GenAI speech) loads its model wrappers reflectively; R8
+# stripping or renaming them fails at runtime with null lookups.
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.** { *; }
+
+# JNA reaches the core through native methods.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# Belt-and-braces JNA keeps: any Structure subclass at any inheritance
+# depth (nested ByValue/ByReference too) and any Callback implementation,
+# plus annotation/generic metadata. Broad but cheap: these classes are
+# already kept above; this just makes the rules future-proof.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keep class * extends com.sun.jna.Structure { *; }
+-keepclassmembers class * extends com.sun.jna.Structure {
+    public <init>();
+    <fields>;
+}
+-keep class * implements com.sun.jna.Callback { *; }

@@ -306,8 +306,14 @@ object NativeEngines {
                 val recognizer = SpeechRecognition.getClient(options)
                 try {
                     withTimeout(SPEECH_TIMEOUT_MS) {
-                        if (recognizer.checkStatus() == FeatureStatus.DOWNLOADABLE) {
-                            recognizer.download().collect { /* system-managed model fetch */ }
+                        when (val status = recognizer.checkStatus()) {
+                            FeatureStatus.UNAVAILABLE -> throw IllegalStateException(
+                                "ML Kit speech model unavailable on this device " +
+                                    "(needs a supported device/locale and Google's speech service)",
+                            )
+                            FeatureStatus.DOWNLOADABLE ->
+                                recognizer.download().collect { /* system-managed model fetch */ }
+                            else -> Unit
                         }
                         val collected = StringBuilder()
                         val request = speechRecognizerRequest {
@@ -344,10 +350,8 @@ object NativeEngines {
                 }
             }
         }.getOrElse { e ->
-            respondError(
-                outError,
-                "ML Kit speech failed (device/API <31 or model unavailable?): ${e.message}",
-            )
+            Log.e("NativeEngines", "Speech transcription failed", e)
+            respondError(outError, "ML Kit speech failed: ${e.message}")
         }
     }
 
